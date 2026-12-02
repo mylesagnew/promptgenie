@@ -244,7 +244,10 @@ def audit_export_cmd(output_file: str, output_format: str, limit: int) -> None:
 def audit_verify_cmd(output_format: str) -> None:
     """Verify the tamper-evident hash chain of the audit log.
 
-    Exits 0 if the chain is intact, 1 if tampering is detected.
+    Exits 0 if the chain is intact (or no log exists yet), 1 if tampering is
+    detected or the log can't be read. Deleting the newest events leaves a
+    valid shorter chain, so compare event counts against an exported copy if
+    truncation matters to you.
 
     Example:
       promptgenie audit verify
@@ -265,6 +268,11 @@ def audit_verify_cmd(output_format: str) -> None:
     else:
         if ok:
             renderer.console.print("[green]✓[/green] Audit chain is intact.")
+        elif broken_id is None:
+            renderer.console.print(
+                "[red]✗[/red] Audit log exists but could not be read (corrupt, replaced, "
+                "or wrong schema). Treating it as untrustworthy."
+            )
         else:
             renderer.console.print(
                 f"[red]✗[/red] Audit chain broken at event ID {broken_id}. "

@@ -41,20 +41,24 @@ jobs:
         with:
           python-version: "3.12"
 
+      # Same gate as ci.yml's test/lint/security jobs: a release must never be
+      # checked less strictly than a pull request.
       - name: Install dev dependencies (locked)
-        run: uv sync --frozen --extra dev --extra benchmark
+        run: uv sync --frozen --extra dev --extra benchmark --extra tui --extra service
 
-      - name: Tests
-        run: uv run pytest tests/ --tb=short -q
+      - name: Tests (with coverage gate)
+        run: uv run pytest tests/ --tb=short -q --cov --cov-report=term
 
       - name: ruff
-        run: uv run ruff check promptgenie/ && uv run ruff format --check promptgenie/
+        run: |
+          uv run ruff check promptgenie/ promptgenie_service/ tests/
+          uv run ruff format --check promptgenie/ promptgenie_service/ tests/
 
       - name: mypy
-        run: uv run mypy promptgenie
+        run: uv run mypy promptgenie promptgenie_service
 
       - name: bandit
-        run: uv run bandit -r promptgenie/ -ll -q
+        run: uv run bandit -r promptgenie/ promptgenie_service/ -ll -q
 
       - name: pip-audit
         run: uv run pip-audit --skip-editable --progress-spinner off

@@ -8,6 +8,22 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ## [Unreleased]
 
+### Security
+
+- **`audit verify` fails closed on an unreadable log (THREAT_MODEL T22).** A corrupt or replaced `audit.db`, or one missing chain columns, reported "chain intact". It now exits 1 with "could not be read". A missing log (nothing recorded yet) is still valid.
+- **Concurrent audit writes no longer fork the hash chain.** Each write read the previous hash and then inserted it without a lock, so two `promptgenie` processes could chain off the same row, and `audit verify` then reported tampering that never happened. Writes now take `BEGIN IMMEDIATE` first.
+
+### Fixed
+
+- **Audit log connections are closed.** `with sqlite3.connect(...)` commits but never closes, so every audit write leaked a connection. On Python 3.13+ this showed up as 43 `ResourceWarning`s in the test run.
+
+### Tests & CI
+
+- **Hermetic test suite.** Tests resolved `~/.config/promptgenie` and `~/.local/share/promptgenie` from the real home directory, so a test run wrote hundreds of rows into the developer's own audit log and rewrote their `providers.yaml`. `tests/conftest.py` now redirects `HOME` and forces the null keyring backend before `promptgenie` is imported.
+- **New security-focused tests** (+80): audit chain tamper detection (edited fields, deleted/forged rows, corrupt DB, concurrent writers, connection leaks), credential lookup order and every `ref:` backend against fake SDKs, exact minisign/cosign command lines and failure modes, and the `trust` CLI. Every new test of a security fix was checked to fail against the code before the fix.
+- **Release gate matches CI.** `release.yml` installed fewer extras (so the service API tests were skipped), had no coverage gate, and didn't lint `promptgenie_service/` or `tests/`. It now runs the same checks as a pull request.
+- **Coverage:** line coverage 86.1% → 87.1%; `promptgenie_service` is now measured; gate raised from 85% to 86%. Credentials 60% → 99%, audit core 96%, `trust` CLI 35% → 100%, pack signing 72% → 91%.
+
 ## [1.9.0] - 2026-12-02
 
 Security release. Upgrading is recommended for anyone using `security.airgap`, `--require-clean`, remote registries or `run` specs from other people. Two behaviour changes: `PROMPTGENIE_REGISTRY_TOKEN` now also needs `PROMPTGENIE_REGISTRY_HOST`, and air-gap mode decides by endpoint host rather than provider name (see Security).
