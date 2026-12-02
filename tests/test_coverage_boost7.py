@@ -5,6 +5,7 @@ from __future__ import annotations
 from click.testing import CliRunner
 
 from promptgenie.cli import cli
+from tests.helpers import in_tmp_dir
 
 
 class TestRunGenerateEdges:
@@ -12,14 +13,14 @@ class TestRunGenerateEdges:
         self.runner = CliRunner()
 
     def test_run_unresolved_var_noninteractive(self, tmp_path):
-        with self.runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             self.runner.invoke(cli, ["spec", "init", "r", "--target", "claude-code"])
             # No --var for the {{variable}} placeholder + --no-input → error path.
             res = self.runner.invoke(cli, ["run", "r.prompt.yaml", "--dry-run", "--no-input"])
             assert res.exit_code in (0, 1, 2)
 
     def test_run_no_history_and_require_clean(self, tmp_path):
-        with self.runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             self.runner.invoke(cli, ["spec", "init", "r", "--target", "claude-code"])
             res = self.runner.invoke(
                 cli,

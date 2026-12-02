@@ -70,12 +70,20 @@ def _base_url(host: str, *, insecure: bool) -> str:
 
 
 def _airgap_blocked() -> bool:
+    """Return the ``security.airgap`` setting, failing closed.
+
+    An unreadable config means the setting is unknown, so remote access is
+    refused rather than silently allowed.
+    """
     try:
         from promptgenie.core.config import load_config
 
         return bool(load_config().security.airgap)
-    except Exception:  # pragma: no cover - config errors fall through to allow
-        return False
+    except Exception as exc:
+        raise RegistryError(
+            "Could not read the PromptGenie config, so the air-gap setting is unknown — "
+            f"refusing remote registry access. Fix it with: promptgenie config validate ({exc})"
+        ) from exc
 
 
 def _remote_store(host: str, repository: str, *, insecure: bool) -> RegistryStore:

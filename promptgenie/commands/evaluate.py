@@ -21,6 +21,7 @@ from pathlib import Path
 
 import click
 
+from promptgenie.core.change_detector import click_git_ref
 from promptgenie.core.errors import EXIT_FAILURE, EXIT_OK, EXIT_USAGE
 from promptgenie.renderers import rich as renderer
 
@@ -120,6 +121,7 @@ EXIT_REGRESSION = EXIT_FAILURE
     "--base-ref",
     default="origin/main",
     show_default=True,
+    callback=click_git_ref,
     help="Git base ref for --changed detection.",
 )
 @click.option(

@@ -33,6 +33,7 @@ from promptgenie.core.policy_engine import (
 from promptgenie.core.redactor import redact
 from promptgenie.core.redteam import ATTACK_PACKS, run_redteam
 from promptgenie.core.scanner import scan
+from tests.helpers import in_tmp_dir
 
 # ---------------------------------------------------------------------------
 # Scanner — data leakage rules
@@ -395,10 +396,11 @@ class TestSecurityConfig:
             assert "air-gap" in str(exc_info.value).lower() or "Air-gap" in str(exc_info.value)
 
     def test_airgap_allows_local_provider(self):
-        # Verify that ollama is in the set of local provider names that bypass air-gap
-        _local_names = {"ollama", "localai", "lm-studio", "lmstudio", "vllm", "llamafile"}
-        assert "ollama" in _local_names
-        assert "anthropic" not in _local_names
+        from promptgenie.core.providers import get_provider
+
+        with patch("promptgenie.core.config.load_config") as mock_cfg:
+            mock_cfg.return_value = PromptGenieConfig(security=SecurityConfig(airgap=True))
+            assert get_provider("ollama")  # default ollama is http://localhost:11434
 
 
 # ---------------------------------------------------------------------------
@@ -577,7 +579,7 @@ class TestAuditLog:
 class TestConfigCommand:
     def test_config_set_airgap(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             result = runner.invoke(cli, ["config", "set", "security.airgap", "true"])
             assert result.exit_code == 0
             assert (
@@ -588,7 +590,7 @@ class TestConfigCommand:
 
     def test_config_set_and_get(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             runner.invoke(cli, ["config", "set", "routing.default", "ollama"])
             result = runner.invoke(cli, ["config", "get", "routing.default"])
             assert result.exit_code == 0
@@ -596,19 +598,19 @@ class TestConfigCommand:
 
     def test_config_set_invalid_key(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             result = runner.invoke(cli, ["config", "set", "unknown.key", "value"])
             assert result.exit_code != 0
 
     def test_config_show(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             result = runner.invoke(cli, ["config", "show"])
             assert result.exit_code == 0
 
     def test_config_set_invalid_bool(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             result = runner.invoke(cli, ["config", "set", "security.airgap", "maybe"])
             assert result.exit_code != 0
 

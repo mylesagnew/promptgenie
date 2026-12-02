@@ -12,6 +12,7 @@ from pathlib import Path
 from click.testing import CliRunner
 
 from promptgenie.cli import cli
+from tests.helpers import in_tmp_dir
 
 # ---------------------------------------------------------------------------
 # pack install / update (registry layer mocked — no network)
@@ -85,7 +86,7 @@ class TestMoreEdges:
         ).exit_code in (0, 1, 2)
 
     def test_eval_run_formats(self, tmp_path):
-        with self.runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path("p.md").write_text("## Objective\nDo X.\n\n## Output Format\nText.\n")
             init = self.runner.invoke(cli, ["eval", "init", "s", "--prompt", "p.md"])
             assert init.exit_code in (0, 1)
@@ -108,7 +109,7 @@ class TestMoreEdges:
         assert self.runner.invoke(cli, ["workflow", str(wf), "--summary"]).exit_code in (0, 1)
 
     def test_context_build_git_and_stdin(self, tmp_path):
-        with self.runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path("f.txt").write_text("hello\n")
             res = self.runner.invoke(
                 cli, ["context", "build", "--file", "f.txt", "--max-tokens", "1000"]

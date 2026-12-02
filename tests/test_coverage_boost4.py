@@ -13,6 +13,7 @@ from pathlib import Path
 from click.testing import CliRunner
 
 from promptgenie.cli import cli
+from tests.helpers import in_tmp_dir
 
 # ---------------------------------------------------------------------------
 # gh_reporter (direct)
@@ -222,7 +223,7 @@ class TestEvaluateBaseline:
 
         monkeypatch.setattr(providers, "get_provider", lambda *a, **k: _FakeEvalProvider())
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path("p.md").write_text("## Objective\nReview.\n\n## Output Format\nText.\n")
             saved = runner.invoke(
                 cli, ["evaluate", "p.md", "--models", "claude", "--save-baseline", "main"]

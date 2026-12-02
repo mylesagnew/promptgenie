@@ -12,6 +12,7 @@ from pathlib import Path
 from click.testing import CliRunner
 
 from promptgenie.cli import cli
+from tests.helpers import in_tmp_dir
 
 # ---------------------------------------------------------------------------
 # evaluate / matrix evaluator via a fake provider (no network)
@@ -169,7 +170,7 @@ class TestCommandEdges:
             0,
             1,
         )
-        with self.runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             assert self.runner.invoke(cli, ["config", "init", "--name", "proj"]).exit_code in (0, 1)
             assert self.runner.invoke(cli, ["config", "validate"]).exit_code in (0, 1, 2)
             assert self.runner.invoke(cli, ["config", "show"]).exit_code in (0, 1)

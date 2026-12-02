@@ -96,16 +96,26 @@ class RunResult:
 
 
 def _git_is_clean() -> tuple[bool, str]:
-    """Return (is_clean, detail_message)."""
+    """Return (is_clean, detail_message).
+
+    Fails closed: ``--require-clean`` is an explicit safety gate, so when
+    cleanliness can't be proven (git missing, not a repository, timeout) the
+    tree is treated as dirty and the detail says why.
+    """
     try:
         result = subprocess.run(
             ["git", "status", "--porcelain"], capture_output=True, text=True, timeout=10
         )
-        if result.stdout.strip():
-            return False, result.stdout.strip()
-        return True, ""
-    except (subprocess.TimeoutExpired, FileNotFoundError):
-        return True, ""  # no git — skip check
+    except FileNotFoundError:
+        return False, "git is not installed, so the working tree can't be checked."
+    except subprocess.TimeoutExpired:
+        return False, "git status timed out, so the working tree can't be checked."
+    if result.returncode != 0:
+        detail = result.stderr.strip() or f"git status exited {result.returncode}"
+        return False, f"Could not check the working tree: {detail}"
+    if result.stdout.strip():
+        return False, result.stdout.strip()
+    return True, ""
 
 
 # ---------------------------------------------------------------------------

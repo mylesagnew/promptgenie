@@ -16,6 +16,7 @@ from promptgenie.core.config import (
     WorkspaceConfig,
     validate_workspace_config,
 )
+from tests.helpers import in_tmp_dir
 
 # ---------------------------------------------------------------------------
 # WorkspaceConfig / DefaultsConfig dataclasses
@@ -399,7 +400,7 @@ class TestConfigValidateCommand:
             encoding="utf-8",
         )
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             # Write file in isolated dir so auto-discovery finds it
             Path(".promptgenie.yaml").write_text(
                 "workspace:\n  name: testproj\nsecurity:\n  airgap: false\n",
@@ -411,7 +412,7 @@ class TestConfigValidateCommand:
 
     def test_invalid_file_exits_1(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path(".promptgenie.yaml").write_text("unknown_section:\n  foo: bar\n", encoding="utf-8")
             result = runner.invoke(cli, ["config", "validate"])
         assert result.exit_code == 1
@@ -419,7 +420,7 @@ class TestConfigValidateCommand:
 
     def test_missing_file_exits_2(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             result = runner.invoke(cli, ["config", "validate"])
         assert result.exit_code == 2
 
@@ -439,7 +440,7 @@ class TestConfigValidateCommand:
 
     def test_json_output_valid(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path(".promptgenie.yaml").write_text("workspace:\n  name: proj\n", encoding="utf-8")
             result = runner.invoke(cli, ["config", "validate", "--format", "json"])
         assert result.exit_code == 0
@@ -449,7 +450,7 @@ class TestConfigValidateCommand:
 
     def test_json_output_invalid(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path(".promptgenie.yaml").write_text("bad_key: 123\n", encoding="utf-8")
             result = runner.invoke(cli, ["config", "validate", "--format", "json"])
         assert result.exit_code == 1
@@ -459,7 +460,7 @@ class TestConfigValidateCommand:
 
     def test_json_output_includes_warnings(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path(".promptgenie.yaml").write_text("workspace:\n  name: ''\n", encoding="utf-8")
             result = runner.invoke(cli, ["config", "validate", "--format", "json"])
         data = json.loads(result.output)
@@ -467,7 +468,7 @@ class TestConfigValidateCommand:
 
     def test_type_error_shows_in_output(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path(".promptgenie.yaml").write_text("security:\n  airgap: maybe\n", encoding="utf-8")
             result = runner.invoke(cli, ["config", "validate"])
         assert result.exit_code == 1
@@ -475,7 +476,7 @@ class TestConfigValidateCommand:
 
     def test_routing_rule_missing_provider_shows_error(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path(".promptgenie.yaml").write_text(
                 'routing:\n  rules:\n    - if: "*"\n', encoding="utf-8"
             )
@@ -492,14 +493,14 @@ class TestConfigValidateCommand:
 class TestConfigInitCommand:
     def test_creates_file(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             result = runner.invoke(cli, ["config", "init"])
             assert result.exit_code == 0, result.output
             assert Path(".promptgenie.yaml").exists()
 
     def test_created_file_is_valid_yaml(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             runner.invoke(cli, ["config", "init"])
             content = Path(".promptgenie.yaml").read_text(encoding="utf-8")
         parsed = yaml.safe_load(content)
@@ -507,21 +508,21 @@ class TestConfigInitCommand:
 
     def test_created_file_contains_schema_pointer(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             runner.invoke(cli, ["config", "init"])
             content = Path(".promptgenie.yaml").read_text(encoding="utf-8")
         assert "promptgenie.dev/schemas/workspace.schema.json" in content
 
     def test_custom_name_written_into_file(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             runner.invoke(cli, ["config", "init", "--name", "myworkspace"])
             content = Path(".promptgenie.yaml").read_text(encoding="utf-8")
         assert "myworkspace" in content
 
     def test_refuses_to_overwrite_without_force(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path(".promptgenie.yaml").write_text("existing: true\n", encoding="utf-8")
             result = runner.invoke(cli, ["config", "init"])
         assert result.exit_code != 0
@@ -529,7 +530,7 @@ class TestConfigInitCommand:
 
     def test_force_overwrites_existing(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path(".promptgenie.yaml").write_text("existing: true\n", encoding="utf-8")
             result = runner.invoke(cli, ["config", "init", "--force"])
             assert result.exit_code == 0
@@ -538,7 +539,7 @@ class TestConfigInitCommand:
 
     def test_init_output_is_valid_by_validate(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             runner.invoke(cli, ["config", "init", "--name", "testproj"])
             result = runner.invoke(cli, ["config", "validate", "--format", "json"])
         assert result.exit_code == 0, result.output
@@ -548,7 +549,7 @@ class TestConfigInitCommand:
 
     def test_yaml_language_server_comment_present(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             runner.invoke(cli, ["config", "init"])
             content = Path(".promptgenie.yaml").read_text(encoding="utf-8")
         assert "yaml-language-server" in content

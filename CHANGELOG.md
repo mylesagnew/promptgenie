@@ -14,6 +14,13 @@ Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Versions follo
 
 ### Security
 
+Fail-closed gates. Regression tests: `tests/test_failclosed_gates.py`.
+
+- **Air-gap mode covers every send path and fails closed (THREAT_MODEL T8).** `security.airgap` was enforced only in `get_provider`, so `benchmark` (its own Anthropic client) and `scan --llm` (OpenAI client) still sent prompts to cloud APIs with air-gap on. It also matched provider *names*, so a provider called `ollama` pointing at a cloud API passed, and a config load error skipped the check. One decision, `providers.airgap_block_reason`, now guards all four paths (providers, benchmark, `scan --llm`, remote registry). It allows an endpoint only by host (loopback, private/link-local IP, `localhost`, `.local`, `.internal`, `.home.arpa`, single-label names such as Compose services) and refuses external sends when the config can't be read. **Behaviour change:** self-hosted providers on a private IP now work in air-gap mode; local-*named* providers with a public `base_url` no longer do.
+- **`--require-clean` fails closed (T21).** Outside a git repository, without git, or on a timeout, the gate reported a clean tree and the run went ahead. Those cases now count as dirty, and the error says why.
+- **`--base-ref` validated before reaching git (T20).** `make`, `evaluate` and `eval run` passed the value straight into `git diff`, so a ref such as `--output=<file>` from a CI variable was parsed as an option. Refs that are empty, start with `-`, contain `..` or whitespace now give a usage error (exit 2).
+- **Plugins that fail to import are reported.** `load_plugins` swallowed import errors, so a broken rule plugin looked the same as a clean result. It now emits a warning naming the plugin and the error.
+
 Fixes from a source-only review with the Cloudflare `security-audit` skill (quick profile, against `9fcdb6e`). Each lead was independently re-verified from source; none was reproduced at runtime, so these are fixes for source-grounded leads, not confirmed exploits. Regression tests: `tests/test_security_audit_fixes.py`.
 
 - **`spec render --show-context` now applies the spec trust gate (THREAT_MODEL T1).** It called `build_context()` directly, so an untrusted spec's `cmd`/`file`/`glob`/`env` sources ran just by previewing it. It now uses the same gate as `run` and gains `--trust`/`--yes`; rendering without `--show-context` still needs no trust.
@@ -32,6 +39,11 @@ Fixes from a source-only review with the Cloudflare `security-audit` skill (quic
 - **Release attestations require the `release` environment; tags must be on main.** The `attest` job signed SLSA provenance and SBOM attestations for any pushed `v*` tag without reviewer approval. The GitHub Release, which depends on `attest`, inherited that gap. `attest` now runs in the `release` environment, and `verify` rejects a tag whose commit is not reachable from `origin/main`.
 
 - **Dependency advisories.** Python lockfile: certifi 2026.5.20 → 2026.10.23 (PYSEC-2026-4320), filelock 3.29.1 → 4.2.5 (several CVEs; 4.1.0 on Python 3.10, the newest available there) and msgpack 1.2.1 → 1.2.4 (CVE-2026-114613), all dev/transitive. The VS Code extension dev tooling gets `npm audit fix` for minimatch/glob/qs/serialize-javascript; the extension still has no runtime dependencies.
+
+### Tests & CI
+
+- CI matrix now covers Python 3.10–3.14 (3.13 and 3.14 also added to the classifiers).
+- Replaced Click's deprecated `CliRunner.isolated_filesystem` (removed in Click 9) with `tests.helpers.in_tmp_dir`; test warnings drop from 67 to 18.
 
 ### Changed
 

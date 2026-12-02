@@ -40,6 +40,7 @@ from dataclasses import dataclass, field
 from typing import Protocol, runtime_checkable
 
 from promptgenie.core.fileio import safe_read_text
+from promptgenie.core.providers import airgap_block_reason
 
 # ── defaults ──────────────────────────────────────────────────────────────────
 
@@ -160,6 +161,11 @@ class AnthropicProvider:
                 "The 'anthropic' package is required for AnthropicProvider. "
                 "Install it with: pip install 'promptgenie[benchmark]'"
             ) from exc
+
+        # Benchmarks always call Anthropic's cloud API: honour security.airgap.
+        reason = airgap_block_reason("", what="the Anthropic API (benchmark)")
+        if reason:
+            raise ValueError(reason)
 
         key = api_key or os.environ.get("ANTHROPIC_API_KEY", "")
         if not key:

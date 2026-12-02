@@ -47,6 +47,7 @@ Public API
 from __future__ import annotations
 
 import asyncio
+import ipaddress
 import json
 import os
 import warnings
@@ -54,6 +55,7 @@ from collections.abc import AsyncIterator
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Any
+from urllib.parse import urlsplit
 
 import yaml
 
@@ -258,27 +260,6 @@ def get_provider(name: str, model_override: str | None = None) -> BaseProvider:
 
     Raises PromptGenieError if the provider is unknown or blocked by air-gap mode.
     """
-    # ── Air-gap check ─────────────────────────────────────────────────────────
-    try:
-        from promptgenie.core.config import load_config
-
-        cfg_pg = load_config()
-        if cfg_pg.security.airgap:
-            _local_names = {"ollama", "localai", "lm-studio", "lmstudio", "vllm", "llamafile"}
-            if name.lower() not in _local_names:
-                raise PromptGenieError(
-                    f"Air-gap mode is enabled — external provider '{name}' is blocked.",
-                    code=EXIT_PROVIDER,
-                    hint=(
-                        "Air-gap mode only permits local providers (Ollama, LocalAI, etc.). "
-                        "Disable with: promptgenie config set security.airgap false"
-                    ),
-                )
-    except PromptGenieError:
-        raise
-    except Exception:
-        pass  # config load failure — don't block
-
     configs = load_providers_config()
     if name not in configs:
         raise PromptGenieError(
@@ -287,10 +268,92 @@ def get_provider(name: str, model_override: str | None = None) -> BaseProvider:
             hint=f"Add it with: promptgenie provider add {name} --type openai_compat --base-url <url>",
         )
     cfg = configs[name]
+    _enforce_airgap(name, cfg)
     model = model_override or cfg.default_model
     if cfg.type == "anthropic":
         return AnthropicProvider(cfg, model=model)
     return OpenAICompatProvider(cfg, model=model)
+
+
+# ---------------------------------------------------------------------------
+# Air-gap enforcement
+# ---------------------------------------------------------------------------
+
+# Hostname suffixes that cannot resolve on the public internet: RFC 6761
+# (.localhost), RFC 6762 (.local, mDNS), RFC 8375 (.home.arpa) and the
+# ICANN-reserved private-use .internal TLD.
+_PRIVATE_HOST_SUFFIXES = (".localhost", ".local", ".home.arpa", ".internal")
+
+
+def is_local_endpoint(base_url: str) -> bool:
+    """Return True when *base_url* points at this machine or a private network.
+
+    Air-gap mode trusts the endpoint, not the provider's name, so a provider
+    called ``ollama`` that points at a public API is still blocked, and a
+    self-hosted vLLM on ``10.0.0.5`` is allowed.
+
+    Accepted: loopback, RFC 1918 / ULA / link-local IP literals, ``localhost``,
+    the private-use suffixes above, and single-label hostnames (``ollama``,
+    as used by Docker Compose service names), which only resolve through local
+    DNS or hosts files. Everything else, including an empty URL (the SDK
+    default, which is a cloud API), counts as external.
+    """
+    if not base_url:
+        return False
+    try:
+        host = urlsplit(base_url).hostname
+    except ValueError:
+        return False
+    if not host:
+        return False
+    host = host.lower().rstrip(".")
+    try:
+        ip = ipaddress.ip_address(host)
+    except ValueError:
+        pass
+    else:
+        if ip.is_unspecified or ip.is_multicast:
+            return False
+        return ip.is_loopback or ip.is_private or ip.is_link_local
+    if host == "localhost" or host.endswith(_PRIVATE_HOST_SUFFIXES):
+        return True
+    return "." not in host
+
+
+def airgap_block_reason(base_url: str, *, what: str) -> str | None:
+    """Return why air-gap mode blocks *what* at *base_url*, or None if allowed.
+
+    This is the single air-gap decision used by ``run``/``evaluate`` providers,
+    ``benchmark`` and the ``scan --llm`` semantic layer. It fails closed: when
+    the config cannot be read the setting is unknown, so anything external is
+    refused. Local endpoints never consult the config and always pass.
+    """
+    if is_local_endpoint(base_url):
+        return None
+    try:
+        from promptgenie.core.config import load_config
+
+        airgap = load_config().security.airgap
+    except Exception as exc:
+        return (
+            f"Could not read the PromptGenie config, so the air-gap setting is unknown; "
+            f"refusing to send to {what}. Check it with: promptgenie config validate ({exc})"
+        )
+    if airgap:
+        target = urlsplit(base_url).hostname if base_url else "its default cloud API"
+        return (
+            f"Air-gap mode is enabled; {what} ({target}) is blocked. Only endpoints on "
+            "localhost or a private network are allowed. "
+            "Disable with: promptgenie config set security.airgap false"
+        )
+    return None
+
+
+def _enforce_airgap(name: str, cfg: ProviderConfig) -> None:
+    """Raise PromptGenieError when air-gap mode blocks provider *name*."""
+    reason = airgap_block_reason(cfg.base_url, what=f"external provider {name!r}")
+    if reason:
+        raise PromptGenieError(reason, code=EXIT_PROVIDER)
 
 
 # ---------------------------------------------------------------------------

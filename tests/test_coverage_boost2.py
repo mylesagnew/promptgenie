@@ -13,6 +13,7 @@ from pathlib import Path
 from click.testing import CliRunner
 
 from promptgenie.cli import cli
+from tests.helpers import in_tmp_dir
 
 # ---------------------------------------------------------------------------
 # plugin
@@ -159,7 +160,7 @@ class TestHistoryFull:
 class TestEvalCompareApprove:
     def test_compare_without_baseline(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path("prompt.md").write_text("## Objective\nDo X.\n\n## Output Format\nText.\n")
             init = runner.invoke(cli, ["eval", "init", "s", "--prompt", "prompt.md"])
             assert init.exit_code in (0, 1)
@@ -217,7 +218,7 @@ class TestCredentialsKeyring:
 class TestRunEdges:
     def test_dry_run_tee_and_provider(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             init = runner.invoke(cli, ["spec", "init", "r", "--target", "claude-code"])
             assert init.exit_code == 0
             res = runner.invoke(

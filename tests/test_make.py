@@ -16,6 +16,7 @@ from promptgenie.core.make import (
     resolve_targets,
     run_makefile,
 )
+from tests.helpers import in_tmp_dir
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -277,14 +278,14 @@ class TestMakeCommand:
     def test_run_success_exit_0(self, tmp_path: Path):
         self._make(tmp_path)
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path) as fs:
+        with in_tmp_dir(tmp_path) as fs:
             (Path(fs) / "promptgenie.make.yaml").write_text(MAKEFILE, encoding="utf-8")
             res = runner.invoke(cli, ["make", "lint", "--yes"])
         assert res.exit_code == 0
 
     def test_failure_exit_1(self, tmp_path: Path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path) as fs:
+        with in_tmp_dir(tmp_path) as fs:
             (Path(fs) / "promptgenie.make.yaml").write_text(
                 "tasks:\n  bad:\n    run: \"sh -c 'exit 4'\"\n", encoding="utf-8"
             )
@@ -294,7 +295,7 @@ class TestMakeCommand:
     def test_untrusted_makefile_noninteractive_exit_2(self, tmp_path: Path):
         """Without --trust/--yes, a non-interactive run of a shelling-out makefile aborts (T19)."""
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path) as fs:
+        with in_tmp_dir(tmp_path) as fs:
             (Path(fs) / "promptgenie.make.yaml").write_text(MAKEFILE, encoding="utf-8")
             res = runner.invoke(cli, ["make", "lint"])
         assert res.exit_code == 2
@@ -302,7 +303,7 @@ class TestMakeCommand:
 
     def test_trust_flag_records_trust_and_runs(self, tmp_path: Path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path) as fs:
+        with in_tmp_dir(tmp_path) as fs:
             (Path(fs) / "promptgenie.make.yaml").write_text(MAKEFILE, encoding="utf-8")
             res = runner.invoke(cli, ["make", "lint", "--trust"])
         assert res.exit_code == 0
@@ -359,7 +360,7 @@ class TestMakeCommand:
     def test_dry_run_needs_no_trust(self, tmp_path: Path):
         """--dry-run never shells out, so it must not require --trust/--yes."""
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path) as fs:
+        with in_tmp_dir(tmp_path) as fs:
             (Path(fs) / "promptgenie.make.yaml").write_text(MAKEFILE, encoding="utf-8")
             res = runner.invoke(cli, ["make", "ci", "--dry-run"])
         assert res.exit_code == 0
@@ -367,7 +368,7 @@ class TestMakeCommand:
     def test_aggregator_only_makefile_needs_no_trust(self, tmp_path: Path):
         """A makefile with only 'needs:' aggregators (no run:) never shells out."""
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path) as fs:
+        with in_tmp_dir(tmp_path) as fs:
             (Path(fs) / "promptgenie.make.yaml").write_text(
                 "tasks:\n  a:\n    desc: noop\n  b:\n    needs: [a]\n", encoding="utf-8"
             )
@@ -376,7 +377,7 @@ class TestMakeCommand:
 
     def test_list(self, tmp_path: Path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path) as fs:
+        with in_tmp_dir(tmp_path) as fs:
             (Path(fs) / "promptgenie.make.yaml").write_text(MAKEFILE, encoding="utf-8")
             res = runner.invoke(cli, ["make", "--list"])
         assert res.exit_code == 0
@@ -384,7 +385,7 @@ class TestMakeCommand:
 
     def test_json_report(self, tmp_path: Path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path) as fs:
+        with in_tmp_dir(tmp_path) as fs:
             (Path(fs) / "promptgenie.make.yaml").write_text(MAKEFILE, encoding="utf-8")
             res = runner.invoke(cli, ["make", "lint", "--format", "json", "--yes"])
         assert res.exit_code == 0
@@ -395,7 +396,7 @@ class TestMakeCommand:
 
     def test_dry_run(self, tmp_path: Path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path) as fs:
+        with in_tmp_dir(tmp_path) as fs:
             (Path(fs) / "promptgenie.make.yaml").write_text(MAKEFILE, encoding="utf-8")
             res = runner.invoke(cli, ["make", "ci", "--dry-run"])
         assert res.exit_code == 0
@@ -403,21 +404,21 @@ class TestMakeCommand:
 
     def test_unknown_target_exit_2(self, tmp_path: Path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path) as fs:
+        with in_tmp_dir(tmp_path) as fs:
             (Path(fs) / "promptgenie.make.yaml").write_text(MAKEFILE, encoding="utf-8")
             res = runner.invoke(cli, ["make", "ghost"])
         assert res.exit_code == 2
 
     def test_missing_makefile_exit_2(self, tmp_path: Path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             res = runner.invoke(cli, ["make"])
         assert res.exit_code == 2
 
     def test_changed_without_git_exit_2(self, tmp_path: Path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path) as fs:
+        with in_tmp_dir(tmp_path) as fs:
             (Path(fs) / "promptgenie.make.yaml").write_text(MAKEFILE, encoding="utf-8")
             res = runner.invoke(cli, ["make", "ci", "--changed"])
-        # isolated_filesystem is not a git repo.
+        # The temporary directory is not a git repo.
         assert res.exit_code == 2

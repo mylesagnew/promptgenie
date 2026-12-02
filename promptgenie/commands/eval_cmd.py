@@ -26,6 +26,7 @@ from pathlib import Path
 
 import click
 
+from promptgenie.core.change_detector import click_git_ref
 from promptgenie.core.errors import EXIT_FAILURE, EXIT_OK, EXIT_TEST, EXIT_USAGE
 from promptgenie.renderers import rich as renderer
 
@@ -151,7 +152,7 @@ def eval_init_cmd(name: str, prompt_path: str, out_dir: str) -> None:
 @click.option(
     "--changed", is_flag=True, help="Skip if the suite file (or its prompt) is not git-changed."
 )
-@click.option("--base-ref", default="origin/main", show_default=True)
+@click.option("--base-ref", default="origin/main", show_default=True, callback=click_git_ref)
 @click.option("--summary", "summary_path", default=None, envvar="GITHUB_STEP_SUMMARY")
 @click.option("--verbose", "-v", is_flag=True)
 def eval_run_cmd(
