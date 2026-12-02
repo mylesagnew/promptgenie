@@ -86,6 +86,7 @@ can contain content destined for an external provider.
 | T19 | Arbitrary command execution via a `promptgenie.make.yaml` (A1, A4 — e.g. fetched via `registry pull`, generated, or contributed by a lower-trust PR) | **Makefile trust gate** — `run:` commands execute with `shell=True` by design (like `make`/`just`), but every non-dry-run `make` invocation requires the makefile be explicitly trusted first (path + content hash, mirrors the T1 spec trust gate); non-interactive aborts without `--trust`/`--yes` | `core/make.py` (`_subprocess_runner`), `commands/make_cmd.py` (`_make_trust_gate`), `core/trust.py` (`makefile_requires_trust`) |
 | T20 | Option injection into `git` via a CI-supplied `--base-ref` (A1, A4 — e.g. `--output=<file>`) | `--base-ref` rejected when empty, starting with `-`, containing `..` or whitespace; usage error before any git call | `core/change_detector.py` (`_validate_git_ref`) |
 | T21 | `--require-clean` silently passing when the tree can't be checked (user error) | **Fails closed** — git missing, not a repository, or a timeout counts as dirty, with the reason shown | `core/run_engine.py` (`_git_is_clean`) |
+| T22 | Audit log edited, rows deleted, or the DB replaced to hide activity (A3) | **SHA-256 hash chain** over every row; `audit verify` reports the first broken row. An existing but unreadable log (corrupt, replaced, missing columns) **fails closed**. Writes take a SQLite write lock before chaining, so concurrent processes can't fork the chain | `core/audit.py` (`verify_chain`, `write_audit_event`) |
 
 ---
 
@@ -98,6 +99,9 @@ can contain content destined for an external provider.
   hardening does not defend against root or a compromised OS account.
 - PromptGenie does **not** sandbox the LLM that receives a prompt; it reduces
   the chance of sending something dangerous, not the model's behaviour.
+- The audit hash chain has **no external anchor**: deleting the newest rows
+  leaves a valid, shorter chain, and an attacker who can rewrite the whole file
+  can rebuild it. Export the log off-host if you need stronger guarantees.
 - The **opt-in** escape hatches (`--allow-url`, `--allow-sensitive-env`,
   `--allow-secrets`, `security.store_history_content`) intentionally trade
   safety for capability; they are off by default and emit warnings.

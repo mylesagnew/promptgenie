@@ -43,6 +43,8 @@ import hashlib
 import json
 import os
 import sqlite3
+from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -89,6 +91,21 @@ def _get_connection() -> sqlite3.Connection:
     return conn
 
 
+@contextmanager
+def _connect() -> Iterator[sqlite3.Connection]:
+    """Open the audit DB for one unit of work: commit on success, always close.
+
+    ``with sqlite3.connect(...)`` only commits; it never closes, so every audit
+    write leaked a connection (Python 3.13+ reports each as a ResourceWarning).
+    """
+    conn = _get_connection()
+    try:
+        with conn:
+            yield conn
+    finally:
+        conn.close()
+
+
 def _ensure_schema(conn: sqlite3.Connection) -> None:
     conn.execute("""
         CREATE TABLE IF NOT EXISTS audit_log (
@@ -115,6 +132,24 @@ def _ensure_schema(conn: sqlite3.Connection) -> None:
 def _prev_hash(conn: sqlite3.Connection) -> str:
     row = conn.execute("SELECT row_hash FROM audit_log ORDER BY id DESC LIMIT 1").fetchone()
     return row["row_hash"] if row else _GENESIS_HASH
+
+
+# Columns covered by each row's hash, in the order write_audit_event builds them.
+_CHAIN_FIELDS = (
+    "timestamp",
+    "user",
+    "cwd",
+    "command",
+    "provider",
+    "model",
+    "spec_name",
+    "prompt_hash",
+    "response_hash",
+    "policy_decision",
+    "external_send",
+    "status",
+    "extra_json",
+)
 
 
 def _compute_row_hash(prev_hash: str, row_content: str) -> str:
@@ -165,7 +200,11 @@ def write_audit_event(
         "extra_json": extra_json,
     }
 
-    with _get_connection() as conn:
+    with _connect() as conn:
+        # Take the write lock before reading the previous hash. Without it two
+        # concurrent processes can chain off the same row, and verify_chain
+        # then reports tampering that never happened.
+        conn.execute("BEGIN IMMEDIATE")
         prev = _prev_hash(conn)
         row_hash = _compute_row_hash(prev, _row_content(fields))
         conn.execute(
@@ -227,7 +266,7 @@ def _row_to_event(row: sqlite3.Row) -> AuditEvent:
 def list_audit_events(limit: int = 20, command: str | None = None) -> list[AuditEvent]:
     """Return the *limit* most recent audit events, newest first."""
     try:
-        with _get_connection() as conn:
+        with _connect() as conn:
             if command:
                 rows = conn.execute(
                     "SELECT * FROM audit_log WHERE command=? ORDER BY id DESC LIMIT ?",
@@ -244,7 +283,7 @@ def list_audit_events(limit: int = 20, command: str | None = None) -> list[Audit
 
 def load_audit_event(row_id: int) -> AuditEvent | None:
     try:
-        with _get_connection() as conn:
+        with _connect() as conn:
             row = conn.execute("SELECT * FROM audit_log WHERE id=?", (row_id,)).fetchone()
         return _row_to_event(row) if row else None
     except Exception:
@@ -257,35 +296,27 @@ def load_audit_event(row_id: int) -> AuditEvent | None:
 
 
 def verify_chain() -> tuple[bool, int | None]:
-    """Verify the tamper-evident hash chain. Returns (ok, first_broken_id)."""
+    """Verify the tamper-evident hash chain. Returns (ok, first_broken_id).
+
+    No log yet is a valid (empty) chain. A log that exists but can't be read
+    (corrupt, replaced, wrong schema, locked out) fails closed as
+    ``(False, None)``: an unreadable log proves nothing.
+    """
+    if not _AUDIT_DB.exists():
+        return True, None
     try:
-        with _get_connection() as conn:
+        with _connect() as conn:
             rows = conn.execute("SELECT * FROM audit_log ORDER BY id ASC").fetchall()
-    except Exception:
-        return True, None  # empty or unreachable DB
-
-    prev = _GENESIS_HASH
-    for row in rows:
-        fields = {
-            "timestamp": row["timestamp"],
-            "user": row["user"],
-            "cwd": row["cwd"],
-            "command": row["command"],
-            "provider": row["provider"],
-            "model": row["model"],
-            "spec_name": row["spec_name"],
-            "prompt_hash": row["prompt_hash"],
-            "response_hash": row["response_hash"],
-            "policy_decision": row["policy_decision"],
-            "external_send": row["external_send"],
-            "status": row["status"],
-            "extra_json": row["extra_json"],
-        }
-        expected = _compute_row_hash(prev, _row_content(fields))
-        if row["row_hash"] != expected:
-            return False, row["id"]
-        prev = row["row_hash"]
-
+        prev = _GENESIS_HASH
+        for row in rows:
+            fields = {k: row[k] for k in _CHAIN_FIELDS}
+            expected = _compute_row_hash(prev, _row_content(fields))
+            if row["row_hash"] != expected:
+                return False, row["id"]
+            prev = row["row_hash"]
+    except (sqlite3.Error, IndexError, KeyError):
+        # Corrupt file, replaced DB, or a table missing chain columns.
+        return False, None
     return True, None
 
 

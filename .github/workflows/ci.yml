@@ -32,7 +32,7 @@ jobs:
         run: uv sync --frozen --extra dev --extra benchmark --extra tui --extra service
 
       - name: Run tests
-        run: uv run pytest tests/ --tb=short -q --cov=promptgenie --cov-report=term-missing
+        run: uv run pytest tests/ --tb=short -q --cov --cov-report=term-missing
 
   lint:
     name: Lint & format

@@ -58,7 +58,7 @@ def verify_pack_signature(
     pack_path:
         Path to the pack YAML (or tarball).
     pubkey:
-        Path to a public key file, or a raw public key string.
+        Path to a public key file (minisign ``-p`` / cosign ``--key``).
     method:
         ``"minisign"`` or ``"cosign"``.
     """

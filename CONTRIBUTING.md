@@ -51,11 +51,13 @@ pytest tests/
 # Single module
 pytest tests/test_linter.py -v
 
-# With coverage
-pytest tests/ --cov=promptgenie --cov-report=term-missing
+# With coverage (gate is set in pyproject.toml; CI and releases enforce it)
+pytest tests/ --cov --cov-report=term-missing
 ```
 
-CI runs the suite against Python 3.10, 3.11, and 3.12. Write tests for Python 3.10-compatible syntax.
+CI runs the suite against Python 3.10 to 3.14. Write tests for Python 3.10-compatible syntax.
+
+The suite is hermetic: `tests/conftest.py` points `HOME` at a throwaway directory and forces the null keyring backend before `promptgenie` is imported, so tests never touch your real `~/.config/promptgenie`, audit log, history or OS keychain. Don't import `promptgenie` from a new `conftest.py` or plugin that loads earlier. For security controls, also check that your test **fails without the fix**: revert the change locally and run it.
 
 ---
 
