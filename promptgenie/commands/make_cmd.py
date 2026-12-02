@@ -23,7 +23,7 @@ from pathlib import Path
 
 import click
 
-from promptgenie.core.change_detector import _git_changed_files, _is_in_git_repo
+from promptgenie.core.change_detector import _git_changed_files, _is_in_git_repo, click_git_ref
 from promptgenie.core.errors import EXIT_FAILURE, EXIT_OK, EXIT_USAGE
 from promptgenie.core.make import (
     DEFAULT_MAKEFILE,
@@ -130,6 +130,7 @@ def _make_trust_gate(
     default="origin/main",
     show_default=True,
     metavar="REF",
+    callback=click_git_ref,
     help="Git ref to diff against for --changed.",
 )
 @click.option(

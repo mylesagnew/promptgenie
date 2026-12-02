@@ -12,6 +12,7 @@ import pytest
 from click.testing import CliRunner
 
 from promptgenie.cli import cli
+from tests.helpers import in_tmp_dir
 
 
 def _init_spec(runner: CliRunner) -> str:
@@ -31,7 +32,7 @@ class TestSpecVarsLock:
         self.runner = CliRunner()
 
     def test_spec_lifecycle(self):
-        with self.runner.isolated_filesystem():
+        with in_tmp_dir():
             spec = _init_spec(self.runner)
             assert Path(spec).exists()
             assert self.runner.invoke(cli, ["spec", "validate", spec]).exit_code in (0, 1)
@@ -44,7 +45,7 @@ class TestSpecVarsLock:
             assert self.runner.invoke(cli, ["spec", "schema", "--format", "json"]).exit_code == 0
 
     def test_vars_list_and_inspect(self):
-        with self.runner.isolated_filesystem():
+        with in_tmp_dir():
             spec = _init_spec(self.runner)
             assert self.runner.invoke(cli, ["vars", "list", spec]).exit_code in (0, 1)
             assert self.runner.invoke(
@@ -57,7 +58,7 @@ class TestSpecVarsLock:
             )
 
     def test_lock_create_and_check(self):
-        with self.runner.isolated_filesystem():
+        with in_tmp_dir():
             spec = _init_spec(self.runner)
             created = self.runner.invoke(cli, ["lock", spec])
             assert created.exit_code in (0, 1)
@@ -106,7 +107,7 @@ class TestTrustCore:
 class TestContextBuild:
     def test_build_glob_to_file(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path("a.py").write_text("x = 1\n")
             Path("b.py").write_text("y = 2\n")
             res = runner.invoke(cli, ["context", "build", "--glob", "*.py", "--out", "ctx.md"])
@@ -352,7 +353,7 @@ class TestOfflineCommands:
         assert self.runner.invoke(cli, ["template", "validate", "agentic-task"]).exit_code in (0, 1)
 
     def test_template_new(self, tmp_path):
-        with self.runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             res = self.runner.invoke(
                 cli, ["template", "new", "mytmpl", "--name", "My Template", "--category", "quality"]
             )
@@ -368,7 +369,7 @@ class TestOfflineCommands:
     def test_run_dry_run(self, tmp_path):
         # Dry-run exercises run.py + run_engine (vars → context → gate → assemble)
         # without contacting any provider.
-        with self.runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             init = self.runner.invoke(cli, ["spec", "init", "drycov", "--target", "claude-code"])
             assert init.exit_code == 0
             spec = "drycov.prompt.yaml"
@@ -384,7 +385,7 @@ class TestOfflineCommands:
     def test_pack_inject(self, tmp_path):
         # Note: `pack init` writes into the installed package's context-packs dir
         # (not cwd), so it is deliberately not exercised here to avoid polluting it.
-        with self.runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path("prompt.md").write_text("## Objective\nDo X.\n")
             assert self.runner.invoke(
                 cli, ["pack", "inject", "prompt.md", "react-supabase-app"]
@@ -572,7 +573,7 @@ class TestHistoryCore:
 class TestEvalOffline:
     def test_init_and_dry_run(self, tmp_path):
         runner = CliRunner()
-        with runner.isolated_filesystem(temp_dir=tmp_path):
+        with in_tmp_dir(tmp_path):
             Path("prompt.md").write_text("## Objective\nDo X.\n\n## Output Format\nText.\n")
             init = runner.invoke(cli, ["eval", "init", "mysuite", "--prompt", "prompt.md"])
             assert init.exit_code in (0, 1)

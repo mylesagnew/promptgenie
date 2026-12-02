@@ -26,6 +26,7 @@ import subprocess
 from collections.abc import Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Any
 
 # ---------------------------------------------------------------------------
 # Patterns
@@ -73,8 +74,34 @@ class ChangedSet:
 # ---------------------------------------------------------------------------
 
 
+def _validate_git_ref(ref: str) -> str:
+    """Reject refs that git could parse as an option or a range.
+
+    ``--base-ref`` is often filled from CI variables. A value starting with
+    ``-`` would reach ``git diff`` as an option (``--output=<file>`` writes
+    files), so it is refused rather than passed through.
+    """
+    if not ref or ref.startswith("-") or ".." in ref or any(c.isspace() for c in ref):
+        raise ValueError(
+            f"Invalid git ref {ref!r}: must not be empty, start with '-', "
+            "contain '..' or whitespace."
+        )
+    return ref
+
+
+def click_git_ref(_ctx: Any, _param: Any, value: str) -> str:
+    """Click option callback: validate ``--base-ref`` before any git call."""
+    import click
+
+    try:
+        return _validate_git_ref(value)
+    except ValueError as exc:
+        raise click.BadParameter(str(exc)) from exc
+
+
 def _git_changed_files(base_ref: str = "origin/main") -> list[Path]:
     """Return list of files changed relative to *base_ref* (git diff)."""
+    base_ref = _validate_git_ref(base_ref)
     try:
         result = subprocess.run(
             ["git", "diff", "--name-only", f"{base_ref}...HEAD"],

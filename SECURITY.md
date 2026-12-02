@@ -251,7 +251,7 @@ The `promptgenie scan --llm` flag enables an **opt-in** LLM semantic analysis pa
 3. Requires `OPENAI_API_KEY` (or a custom env var) to be set — fails cleanly without it
 
 **Privacy / air-gap mode:**
-Pass `--no-external-llm` to suppress all LLM network calls even when `--llm` is also present. Use this in CI pipelines that run in environments where outbound API calls are prohibited, or when scanning prompt files that contain sensitive but non-secret content (internal architecture, PII, proprietary instructions).
+Pass `--no-external-llm` to suppress all LLM network calls even when `--llm` is also present. The project-wide `security.airgap: true` setting also blocks `--llm` unless `api_base` is a local or private-network endpoint; the file is then reported as `LLM skipped: airgap`. If the config can't be read, the analysis is skipped rather than sent. Use this in CI pipelines that run in environments where outbound API calls are prohibited, or when scanning prompt files that contain sensitive but non-secret content (internal architecture, PII, proprietary instructions).
 
 **Redaction coverage:**
 The pre-send redactor covers: OpenAI `sk-` keys, Anthropic `sk-ant-` keys, Google API keys (`AIza…`), AWS access key IDs (`AKIA…`), AWS secret access keys, GitHub PATs (`ghp_`/`ghs_`), Slack tokens (`xox…`), generic `api_key`/`token`/`secret`/`password` assignments ≥16 chars, and PEM private key headers. Redaction is conservative — it does not guarantee removal of all sensitive content. Review prompt files manually before enabling `--llm`.

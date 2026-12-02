@@ -39,6 +39,7 @@ from __future__ import annotations
 
 import importlib
 import importlib.metadata
+import warnings
 from dataclasses import dataclass
 from typing import Any
 
@@ -130,8 +131,9 @@ def load_plugins(group: str) -> dict[str, Any]:
     """Load and return all entry points for *group*.
 
     Returns a mapping of name → loaded object.
-    Failed loads are silently skipped (error stored on the manifest but not
-    raised, so a single bad plugin cannot block the CLI).
+    A plugin that fails to import is skipped so one bad plugin cannot block
+    the CLI, but a warning names it: a silently missing plugin (for example a
+    custom scanner rule pack) would otherwise look like a clean scan.
     """
     result: dict[str, Any] = {}
     eps = importlib.metadata.entry_points(group=group)
@@ -139,8 +141,12 @@ def load_plugins(group: str) -> dict[str, Any]:
         try:
             obj = ep.load()
             result[ep.name] = obj
-        except Exception:
-            pass
+        except Exception as exc:
+            warnings.warn(
+                f"Skipping plugin {ep.name!r} ({group}): failed to load: "
+                f"{type(exc).__name__}: {exc}",
+                stacklevel=2,
+            )
     return result
 
 

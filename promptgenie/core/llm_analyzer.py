@@ -22,6 +22,8 @@ import re
 from dataclasses import dataclass, field
 from typing import Any
 
+from promptgenie.core.providers import airgap_block_reason
+
 # ---------------------------------------------------------------------------
 # Constants
 # ---------------------------------------------------------------------------
@@ -162,7 +164,8 @@ def analyze_with_llm(
     It enforces:
 
     1. ``config.enabled`` must be True — static-only scanning is the default.
-    2. ``config.privacy_mode`` must be False — air-gap mode blocks all calls.
+    2. ``config.privacy_mode`` must be False (``--no-external-llm``), and
+       ``security.airgap`` must not block ``config.api_base``.
     3. Pre-send secret redaction (when ``config.redact_secrets`` is True).
     4. Content truncation to ``config.max_chars``.
 
@@ -197,6 +200,15 @@ def analyze_with_llm(
             file_path=file_path,
             skipped=True,
             skip_reason="privacy_mode",
+        )
+
+    # Global air-gap setting (security.airgap) blocks external analysis even
+    # when --llm was requested. Fails closed if the config can't be read.
+    if airgap_block_reason(cfg.api_base, what="LLM semantic analysis"):
+        return LLMAnalysisResult(
+            file_path=file_path,
+            skipped=True,
+            skip_reason="airgap",
         )
 
     # Pre-send redaction
